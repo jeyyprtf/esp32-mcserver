@@ -1,0 +1,15 @@
+.vscode
+notchian
+bareiron
+bareiron.exe
+src/registries.c
+include/registries.h
+*.bin
+
+# PlatformIO / ESP-IDF
+.pio/
+managed_components/
+dependencies.lock
+sdkconfig.esp32-s3-n16r8
+sdkconfig.*.old
+pio_build.log
