@@ -71,7 +71,10 @@
 #define VISITED_HISTORY 4
 
 // How many player-made block changes to allow
-// Determines the fixed amount of memory allocated to blocks
+// Determines the fixed amount of memory allocated to blocks (6 bytes each).
+// Lives in internal SRAM. 20000 * 6 = ~117KB and boots with WiFi headroom on
+// N16R8. You can raise it, but watch the "RAM:" figure after `pio run` — leave
+// room for the WiFi/LWIP runtime heap. See README for moving this to PSRAM.
 #define MAX_BLOCK_CHANGES 20000
 
 // If defined, writes and reads world data to/from disk (or flash).
