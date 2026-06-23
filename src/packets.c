@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 #ifdef ESP_PLATFORM
   #include "lwip/sockets.h"
@@ -316,6 +317,15 @@ int sc_startWaitingForChunks (int client_fd) {
   writeByte(client_fd, 0x22);
   writeByte(client_fd, 13);
   writeUint32(client_fd, 0);
+  return 0;
+}
+
+// S->C Game Event 3 (Change game mode). Value is the gamemode as a float.
+int sc_setGamemode (int client_fd, uint8_t mode) {
+  writeVarInt(client_fd, 6);
+  writeByte(client_fd, 0x22);
+  writeByte(client_fd, 3);
+  writeFloat(client_fd, (float)mode);
   return 0;
 }
 
@@ -1201,10 +1211,95 @@ int cs_chat (int client_fd) {
     goto cleanup;
   }
 
+  if (!strncmp((char *)recv_buffer, "!time", 5)) {
+    // !time day | !time night | !time <0-23999>
+    char *arg = (char *)recv_buffer + 5;
+    while (*arg == ' ') arg++;
+    if (!strncmp(arg, "day", 3)) world_time = 1000;
+    else if (!strncmp(arg, "night", 5)) world_time = 13000;
+    else if (*arg >= '0' && *arg <= '9') world_time = atoi(arg) % 24000;
+    else { sc_systemChat(client_fd, "§7Usage: !time day|night|<0-23999>", 35); goto cleanup; }
+    // Push the new time to every connected player
+    for (int i = 0; i < MAX_PLAYERS; i ++) {
+      if (player_data[i].client_fd == -1) continue;
+      sc_updateTime(player_data[i].client_fd, world_time);
+    }
+    sc_systemChat(client_fd, "§aTime updated", 15);
+    goto cleanup;
+  }
+
+  if (!strncmp((char *)recv_buffer, "!gm", 3)) {
+    // !gm 0|1|2|3 (survival/creative/adventure/spectator)
+    char *arg = (char *)recv_buffer + 3;
+    while (*arg == ' ') arg++;
+    if (*arg < '0' || *arg > '3') {
+      sc_systemChat(client_fd, "§7Usage: !gm 0|1|2|3", 21);
+      goto cleanup;
+    }
+    gamemode = *arg - '0';
+    // Inform every player (server-wide gamemode) so the client switches modes
+    for (int i = 0; i < MAX_PLAYERS; i ++) {
+      if (player_data[i].client_fd == -1) continue;
+      sc_setGamemode(player_data[i].client_fd, gamemode);
+    }
+    sc_systemChat(client_fd, "§aGame mode updated", 20);
+    goto cleanup;
+  }
+
+  if (!strncmp((char *)recv_buffer, "!tp", 3)) {
+    // !tp <x> <y> <z>  or  !tp <player>
+    char *arg = (char *)recv_buffer + 3;
+    while (*arg == ' ') arg++;
+    if (*arg == '\0') { sc_systemChat(client_fd, "§7Usage: !tp <x> <y> <z> | !tp <player>", 40); goto cleanup; }
+
+    if (*arg >= '0' && *arg <= '9') {
+      // Numeric coordinates: x y z
+      double tx = atoi(arg);
+      while (*arg && *arg != ' ') arg++; while (*arg == ' ') arg++;
+      double ty = atoi(arg);
+      while (*arg && *arg != ' ') arg++; while (*arg == ' ') arg++;
+      double tz = atoi(arg);
+      sc_synchronizePlayerPosition(client_fd, tx, ty, tz, 0, 0);
+      player->x = (short)tx; player->y = (uint8_t)ty; player->z = (short)tz;
+    } else {
+      // Teleport to a named player
+      int end = 0;
+      while (arg[end] != ' ' && arg[end] != '\0' && end < 16) end++;
+      PlayerData *target = getPlayerByName(0, end, (uint8_t *)arg);
+      if (target == NULL) { sc_systemChat(client_fd, "Player not found", 16); goto cleanup; }
+      sc_synchronizePlayerPosition(client_fd, target->x, target->y, target->z, 0, 0);
+      player->x = target->x; player->y = target->y; player->z = target->z;
+    }
+    sc_systemChat(client_fd, "§aTeleported", 13);
+    goto cleanup;
+  }
+
+  if (!strncmp((char *)recv_buffer, "!give", 5)) {
+    // !give <itemID> [count]  -- numeric item ID (see include/registries.h)
+    char *arg = (char *)recv_buffer + 5;
+    while (*arg == ' ') arg++;
+    if (*arg < '0' || *arg > '9') { sc_systemChat(client_fd, "§7Usage: !give <itemID> [count]", 32); goto cleanup; }
+    uint16_t item = atoi(arg);
+    while (*arg && *arg != ' ') arg++; while (*arg == ' ') arg++;
+    int count = (*arg >= '0' && *arg <= '9') ? atoi(arg) : 1;
+    if (count < 1) count = 1;
+    if (count > 64) count = 64;
+    if (givePlayerItem(player, item, (uint8_t)count)) {
+      sc_systemChat(client_fd, "§cCould not give item (inventory full?)", 41);
+    } else {
+      sc_systemChat(client_fd, "§aItem given", 13);
+    }
+    goto cleanup;
+  }
+
   if (!strncmp((char *)recv_buffer, "!help", 5)) {
     // Send command guide
     const char help_msg[] = "§7Commands:\n"
     "  !msg <player> <message> - Send a private message\n"
+    "  !time day|night|<ticks> - Set world time\n"
+    "  !gm 0|1|2|3 - Set game mode (server-wide)\n"
+    "  !tp <x> <y> <z> | !tp <player> - Teleport\n"
+    "  !give <itemID> [count] - Give item by numeric ID\n"
     "  !help - Show this help message";
     sc_systemChat(client_fd, (char *)help_msg, (uint16_t)sizeof(help_msg) - 1);
     goto cleanup;
