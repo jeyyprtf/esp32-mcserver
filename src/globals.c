@@ -37,7 +37,7 @@ uint32_t rng_seed = INITIAL_RNG_SEED;
 uint16_t world_time = 0;
 uint32_t server_ticks = 0;
 
-char motd[] = { "A bareiron server" };
+char motd[] = { SERVER_MOTD };
 uint8_t motd_len = sizeof(motd) - 1;
 
 #ifdef SEND_BRAND

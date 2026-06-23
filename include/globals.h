@@ -4,9 +4,10 @@
 #include <stdint.h>
 #include <unistd.h>
 
+// All user-editable settings live in config.h
+#include "config.h"
+
 #ifdef ESP_PLATFORM
-  #define WIFI_SSID "your-ssid"
-  #define WIFI_PASS "your-password"
   void task_yield ();
 #else
   #define task_yield();
@@ -18,9 +19,9 @@
 // TCP port, Minecraft's default is 25565
 #define PORT 25565
 
-// How many players to keep in memory, NOT the amount of concurrent players
-// Even when offline, players who have logged on before take up a slot
-#define MAX_PLAYERS 16
+// MAX_PLAYERS is defined in config.h.
+// Note: this is how many players to keep in memory, NOT just concurrent
+// players — even offline players who have logged on before take up a slot.
 
 // How many mobs to allocate memory for
 #define MAX_MOBS (MAX_PLAYERS)
@@ -28,11 +29,13 @@
 // Manhattan distance at which mobs despawn
 #define MOB_DESPAWN_DISTANCE 256
 
-// Server game mode: 0 - survival; 1 - creative; 2 - adventure; 3 - spectator
-#define GAMEMODE 0
+// Game mode (INITIAL_GAMEMODE) is defined in config.h. It's runtime-changeable
+// via the !gm chat command: GAMEMODE reads the live global below instead of a
+// compile-time constant, so all the existing logic keeps working unchanged.
+#define GAMEMODE gamemode
+extern uint8_t gamemode;
 
-// Max render distance, determines how many chunks to send
-#define VIEW_DISTANCE 2
+// VIEW_DISTANCE is defined in config.h.
 
 // Time between server ticks in microseconds (default = 1s)
 #define TIME_BETWEEN_TICKS 1000000
@@ -70,12 +73,7 @@
 // Must be at least 1, otherwise chunks will be sent on each position update
 #define VISITED_HISTORY 4
 
-// How many player-made block changes to allow
-// Determines the fixed amount of memory allocated to blocks (6 bytes each).
-// Lives in internal SRAM. 20000 * 6 = ~117KB and boots with WiFi headroom on
-// N16R8. You can raise it, but watch the "RAM:" figure after `pio run` — leave
-// room for the WiFi/LWIP runtime heap. See README for moving this to PSRAM.
-#define MAX_BLOCK_CHANGES 20000
+// MAX_BLOCK_CHANGES is defined in config.h (world-edit budget, in internal SRAM).
 
 // If defined, writes and reads world data to/from disk (or flash).
 // This is a synchronous operation, and can cause performance issues if
